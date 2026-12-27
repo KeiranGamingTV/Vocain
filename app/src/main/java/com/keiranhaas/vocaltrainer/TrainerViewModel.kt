@@ -13,6 +13,7 @@ import androidx.lifecycle.viewModelScope
 import com.keiranhaas.vocaltrainer.audio.MicInput
 import com.keiranhaas.vocaltrainer.audio.TonePlayer
 import com.keiranhaas.vocaltrainer.music.*
+import com.keiranhaas.vocaltrainer.music.Target
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
