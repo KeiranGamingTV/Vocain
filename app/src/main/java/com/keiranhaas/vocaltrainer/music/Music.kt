@@ -1,0 +1,69 @@
+package com.keiranhaas.vocaltrainer.music
+
+import kotlin.math.log2
+import kotlin.math.pow
+
+private val names = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+fun noteName(midi: Int) = "${names[midi.mod(12)]}${midi / 12 - 1}"
+
+fun hzToMidi(hz: Float) = 69f + 12f * log2(hz / 440f)
+
+fun midiToHz(midi: Int) = 440f * 2f.pow((midi - 69) / 12f)
+
+enum class VoiceType(val label: String, val root: Int) {
+    BASS("Bass", 45),
+    BARITONE("Baritone", 48),
+    TENOR("Tenor", 52),
+    ALTO("Alto", 57),
+    SOPRANO("Soprano", 62)
+}
+
+data class Target(val midi: Int, val start: Float, val end: Float)
+
+data class Exercise(
+    val id: String,
+    val name: String,
+    val category: String,
+    val bpm: Int,
+    val notes: List<Pair<Int, Float>>
+) {
+    fun targets(root: Int): List<Target> {
+        var time = 0f
+        return notes.map { (offset, beats) ->
+            val length = beats * 60f / bpm
+            val target = Target(root + offset, time, time + length - 0.05f)
+            time += length
+            target
+        }
+    }
+}
+
+private fun even(vararg offsets: Int) = offsets.map { it to 1f }
+
+private fun melody(text: String) = text.split(" ").map {
+    val parts = it.split(":")
+    parts[0].toInt() to (parts.getOrNull(1)?.toFloat() ?: 1f)
+}
+
+val exercises = listOf(
+    Exercise("major", "Major scale", "Scales", 80,
+        even(0, 2, 4, 5, 7, 9, 11, 12, 11, 9, 7, 5, 4, 2, 0)),
+    Exercise("minor", "Natural minor scale", "Scales", 80,
+        even(0, 2, 3, 5, 7, 8, 10, 12, 10, 8, 7, 5, 3, 2, 0)),
+    Exercise("pentatonic", "Major pentatonic", "Scales", 80,
+        even(0, 2, 4, 7, 9, 12, 9, 7, 4, 2, 0)),
+    Exercise("arpeggio", "Major arpeggio", "Scales", 72,
+        even(0, 4, 7, 12, 7, 4, 0)),
+    Exercise("chromatic", "Chromatic steps", "Scales", 70,
+        even(0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0)),
+    Exercise("twinkle", "Twinkle Twinkle", "Melodies", 90,
+        melody("0 0 7 7 9 9 7:2 5 5 4 4 2 2 0:2")),
+    Exercise("ode", "Ode to Joy", "Melodies", 96,
+        melody("4 4 5 7 7 5 4 2 0 0 2 4 4:1.5 2:0.5 2:2")),
+    Exercise("jacques", "Frère Jacques", "Melodies", 96,
+        melody("0 2 4 0 0 2 4 0 4 5 7:2 4 5 7:2")),
+    Exercise("hold_low", "Hold a low note", "Hold the note", 60, listOf(0 to 6f)),
+    Exercise("hold_mid", "Hold a middle note", "Hold the note", 60, listOf(4 to 6f)),
+    Exercise("hold_high", "Hold a high note", "Hold the note", 60, listOf(7 to 6f))
+)
