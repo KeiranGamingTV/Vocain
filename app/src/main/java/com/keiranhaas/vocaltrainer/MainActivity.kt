@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import com.keiranhaas.vocaltrainer.ui.HomeScreen
 import com.keiranhaas.vocaltrainer.ui.PracticeScreen
 import com.keiranhaas.vocaltrainer.ui.theme.VocainTheme
+import com.keiranhaas.vocaltrainer.ui.ProgressScreen
+import com.keiranhaas.vocaltrainer.ui.RangeScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: TrainerViewModel by viewModels()
@@ -23,10 +25,11 @@ class MainActivity : ComponentActivity() {
             VocainTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
                     val modifier = Modifier.padding(padding)
-                    if (viewModel.state.exercise == null) {
-                        HomeScreen(viewModel, modifier)
-                    } else {
-                        PracticeScreen(viewModel, modifier)
+                    when (viewModel.state.screen) {
+                        Screen.HOME -> HomeScreen(viewModel, modifier)
+                        Screen.PRACTICE -> PracticeScreen(viewModel, modifier)
+                        Screen.RANGE -> RangeScreen(viewModel, modifier)
+                        Screen.PROGRESS -> ProgressScreen(viewModel, modifier)
                     }
                 }
             }

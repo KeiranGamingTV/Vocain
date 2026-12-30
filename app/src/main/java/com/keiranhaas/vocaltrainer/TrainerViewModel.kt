@@ -19,26 +19,46 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 enum class Phase { IDLE, LISTEN, SING, DONE }
 
+enum class Screen { HOME, PRACTICE, RANGE, PROGRESS }
+
+enum class RangeStep { LOW, HIGH, DONE }
+
 const val LEAD_IN = 2f
+
+data class RangeTest(
+    val step: RangeStep = RangeStep.LOW,
+    val recording: Boolean = false,
+    val low: Int = 0,
+    val heard: String? = null,
+    val message: String? = null
+)
 
 data class TrainerState(
     val voice: VoiceType,
     val tolerance: Int,
+    val rangeLow: Int,
+    val rangeHigh: Int,
+    val useRange: Boolean,
+    val screen: Screen = Screen.HOME,
     val exercise: Exercise? = null,
+    val root: Int = 0,
     val targets: List<Target> = emptyList(),
     val phase: Phase = Phase.IDLE,
     val time: Float = -LEAD_IN,
     val points: List<PitchPoint> = emptyList(),
     val result: Result? = null,
     val runTolerance: Int = tolerance,
-    val error: String? = null
+    val error: String? = null,
+    val history: List<PracticeRun> = emptyList()
 )
 
 class TrainerViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("vocain", Context.MODE_PRIVATE)
+    private val history = History(prefs)
     private val mic = MicInput()
     private val player = TonePlayer()
     private var job: Job? = null
@@ -46,35 +66,73 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
     var state by mutableStateOf(
         TrainerState(
             voice = VoiceType.entries[prefs.getInt("voice", VoiceType.TENOR.ordinal)],
-            tolerance = prefs.getInt("tolerance", 50)
+            tolerance = prefs.getInt("tolerance", 50),
+            rangeLow = prefs.getInt("range_low", -1),
+            rangeHigh = prefs.getInt("range_high", -1),
+            useRange = prefs.getBoolean("use_range", false)
         )
     )
         private set
 
+    var range by mutableStateOf(RangeTest())
+        private set
+
     fun stars(id: String) = prefs.getInt("stars_$id", 0)
 
+    fun unlocked(exercise: Exercise): Boolean {
+        val group = exercises.filter { it.category == exercise.category }
+        val index = group.indexOf(exercise)
+        return index == 0 || stars(group[index - 1].id) > 0 || stars(exercise.id) > 0
+    }
+
     fun setVoice(voice: VoiceType) {
-        prefs.edit().putInt("voice", voice.ordinal).apply()
-        state = state.copy(voice = voice)
+        prefs.edit().putInt("voice", voice.ordinal).putBoolean("use_range", false).apply()
+        state = state.copy(voice = voice, useRange = false)
+    }
+
+    fun useMyRange() {
+        prefs.edit().putBoolean("use_range", true).apply()
+        state = state.copy(useRange = true)
     }
 
     fun open(exercise: Exercise) {
-        state = TrainerState(
-            voice = state.voice,
-            tolerance = state.tolerance,
+        val root = if (state.useRange && state.rangeLow >= 0) {
+            (state.rangeLow + state.rangeHigh - exercise.low - exercise.high).floorDiv(2)
+        } else {
+            state.voice.root
+        }
+        state = state.copy(
+            screen = Screen.PRACTICE,
             exercise = exercise,
-            targets = exercise.targets(state.voice.root)
+            root = root,
+            targets = exercise.targets(root),
+            phase = Phase.IDLE,
+            time = -LEAD_IN,
+            points = emptyList(),
+            result = null,
+            runTolerance = state.tolerance,
+            error = null
         )
+    }
+
+    fun openRange() {
+        range = RangeTest()
+        state = state.copy(screen = Screen.RANGE)
+    }
+
+    fun openProgress() {
+        state = state.copy(screen = Screen.PROGRESS, history = history.load())
     }
 
     fun close() {
         stop()
-        state = TrainerState(voice = state.voice, tolerance = state.tolerance)
+        state = state.copy(screen = Screen.HOME, exercise = null)
     }
 
     fun stop() {
         job?.cancel()
         player.stop()
+        range = range.copy(recording = false)
         if (state.phase == Phase.LISTEN || state.phase == Phase.SING) {
             state = state.copy(phase = Phase.IDLE, time = -LEAD_IN, points = emptyList())
         }
@@ -82,15 +140,19 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun start() {
         stop()
-        val targets = state.targets
+        val exercise = state.exercise ?: return
+        val targets = if (exercise.isEar) exercise.targets(state.root) else state.targets
         val end = targets.last().end + 0.3f
         val headphones = hasHeadphones()
+        val listenFirst = exercise.isEar || !headphones
+        val guide = headphones && !exercise.isEar
         state = state.copy(
-            result = null, error = null, points = emptyList(), runTolerance = state.tolerance
+            targets = targets, result = null, error = null,
+            points = emptyList(), runTolerance = state.tolerance
         )
         job = viewModelScope.launch {
             try {
-                if (!headphones) {
+                if (listenFirst) {
                     state = state.copy(phase = Phase.LISTEN, time = -LEAD_IN)
                     player.play(player.render(targets, LEAD_IN, cue = false))
                     val begin = SystemClock.elapsedRealtime()
@@ -101,7 +163,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
                     player.stop()
                 }
                 state = state.copy(phase = Phase.SING, time = -LEAD_IN)
-                if (headphones) player.play(player.render(targets, LEAD_IN, cue = true))
+                if (guide) player.play(player.render(targets, LEAD_IN, cue = true))
                 val begin = SystemClock.elapsedRealtime()
                 val points = mutableListOf<PitchPoint>()
                 mic.pitches()
@@ -122,6 +184,52 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun recordRange() {
+        stop()
+        range = range.copy(recording = true, heard = null, message = null)
+        job = viewModelScope.launch {
+            try {
+                val values = mutableListOf<Float>()
+                val begin = SystemClock.elapsedRealtime()
+                mic.pitches()
+                    .takeWhile { SystemClock.elapsedRealtime() - begin < 4000 }
+                    .collect { hz ->
+                        if (hz != null) {
+                            val midi = hzToMidi(hz)
+                            values += midi
+                            range = range.copy(heard = noteName(midi.roundToInt()))
+                        }
+                    }
+                saveRange(values)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                range = range.copy(recording = false, message = e.message ?: "Audio error")
+            }
+        }
+    }
+
+    private fun saveRange(values: List<Float>) {
+        if (values.size < 30) {
+            range = range.copy(recording = false, message = "Hold one steady note and try again.")
+            return
+        }
+        val note = values.sorted()[values.size / 2].roundToInt()
+        if (range.step == RangeStep.LOW) {
+            range = RangeTest(step = RangeStep.HIGH, low = note)
+        } else if (note - range.low < 7) {
+            range = range.copy(recording = false, message = "That's close to your low note. Go higher.")
+        } else {
+            prefs.edit()
+                .putInt("range_low", range.low)
+                .putInt("range_high", note)
+                .putBoolean("use_range", true)
+                .apply()
+            state = state.copy(rangeLow = range.low, rangeHigh = note, useRange = true)
+            range = range.copy(step = RangeStep.DONE, recording = false)
+        }
+    }
+
     private fun elapsed(begin: Long) =
         (SystemClock.elapsedRealtime() - begin) / 1000f - LEAD_IN
 
@@ -132,6 +240,11 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         if (result.sang) {
             if (result.score >= 85) tolerance = maxOf(15, tolerance - 5)
             if (result.score < 60) tolerance = minOf(60, tolerance + 5)
+            history.add(
+                PracticeRun(
+                    System.currentTimeMillis(), id, result.score, state.runTolerance, result.notes
+                )
+            )
         }
         prefs.edit()
             .putInt("tolerance", tolerance)

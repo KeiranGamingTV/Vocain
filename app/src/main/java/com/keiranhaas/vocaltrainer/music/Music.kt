@@ -5,7 +5,14 @@ import kotlin.math.pow
 
 private val names = listOf("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
+private val intervals = listOf(
+    "Unison", "Minor 2nd", "Major 2nd", "Minor 3rd", "Major 3rd", "Perfect 4th", "Tritone",
+    "Perfect 5th", "Minor 6th", "Major 6th", "Minor 7th", "Major 7th", "Octave"
+)
+
 fun noteName(midi: Int) = "${names[midi.mod(12)]}${midi / 12 - 1}"
+
+fun intervalName(semitones: Int) = intervals.getOrElse(semitones) { "$semitones semitones" }
 
 fun hzToMidi(hz: Float) = 69f + 12f * log2(hz / 440f)
 
@@ -26,17 +33,32 @@ data class Exercise(
     val name: String,
     val category: String,
     val bpm: Int,
-    val notes: List<Pair<Int, Float>>
+    val notes: List<Pair<Int, Float>> = emptyList(),
+    val ear: Int = 0
 ) {
+    val isEar get() = ear > 0
+    val low get() = if (isEar) 0 else notes.minOf { it.first }
+    val high get() = if (isEar) 12 else notes.maxOf { it.first }
+
     fun targets(root: Int): List<Target> {
         var time = 0f
-        return notes.map { (offset, beats) ->
+        val source = if (isEar) randomNotes(ear) else notes
+        return source.map { (offset, beats) ->
             val length = beats * 60f / bpm
             val target = Target(root + offset, time, time + length - 0.05f)
             time += length
             target
         }
     }
+}
+
+private fun randomNotes(count: Int): List<Pair<Int, Float>> {
+    val offsets = when (count) {
+        1 -> listOf(listOf(0, 2, 4, 5, 7, 9, 11, 12).random())
+        2 -> listOf(0, listOf(2, 3, 4, 5, 7, 9, 12).random())
+        else -> List(count) { listOf(0, 2, 4, 5, 7, 9).random() }
+    }
+    return offsets.map { it to 1.5f }
 }
 
 private fun even(vararg offsets: Int) = offsets.map { it to 1f }
@@ -65,5 +87,8 @@ val exercises = listOf(
         melody("0 2 4 0 0 2 4 0 4 5 7:2 4 5 7:2")),
     Exercise("hold_low", "Hold a low note", "Hold the note", 60, listOf(0 to 6f)),
     Exercise("hold_mid", "Hold a middle note", "Hold the note", 60, listOf(4 to 6f)),
-    Exercise("hold_high", "Hold a high note", "Hold the note", 60, listOf(7 to 6f))
+    Exercise("hold_high", "Hold a high note", "Hold the note", 60, listOf(7 to 6f)),
+    Exercise("ear_note", "Echo a note", "Ear training", 70, ear = 1),
+    Exercise("ear_interval", "Echo an interval", "Ear training", 70, ear = 2),
+    Exercise("ear_phrase", "Echo a phrase", "Ear training", 70, ear = 3)
 )

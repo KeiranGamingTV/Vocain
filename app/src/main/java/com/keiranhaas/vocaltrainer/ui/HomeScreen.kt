@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.keiranhaas.vocaltrainer.TrainerViewModel
 import com.keiranhaas.vocaltrainer.music.VoiceType
 import com.keiranhaas.vocaltrainer.music.exercises
+import com.keiranhaas.vocaltrainer.music.noteName
 
 fun starText(count: Int) = "★".repeat(count) + "☆".repeat(3 - count)
 
@@ -31,13 +32,26 @@ fun HomeScreen(viewModel: TrainerViewModel, modifier: Modifier = Modifier) {
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                if (state.rangeLow >= 0) {
+                    FilterChip(
+                        selected = state.useRange,
+                        onClick = { viewModel.useMyRange() },
+                        label = {
+                            Text("Mine ${noteName(state.rangeLow)}–${noteName(state.rangeHigh)}")
+                        }
+                    )
+                }
                 VoiceType.entries.forEach { voice ->
                     FilterChip(
-                        selected = voice == state.voice,
+                        selected = !state.useRange && voice == state.voice,
                         onClick = { viewModel.setVoice(voice) },
                         label = { Text(voice.label) }
                     )
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { viewModel.openRange() }) { Text("Test my range") }
+                OutlinedButton(onClick = { viewModel.openProgress() }) { Text("Progress") }
             }
         }
         exercises.groupBy { it.category }.forEach { (category, list) ->
@@ -45,14 +59,20 @@ fun HomeScreen(viewModel: TrainerViewModel, modifier: Modifier = Modifier) {
                 Text(category, style = MaterialTheme.typography.titleLarge)
             }
             items(list, key = { it.id }) { exercise ->
-                Card(onClick = { viewModel.open(exercise) }, modifier = Modifier.fillMaxWidth()) {
+                val unlocked = viewModel.unlocked(exercise)
+                Card(
+                    onClick = { viewModel.open(exercise) },
+                    enabled = unlocked,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(exercise.name, modifier = Modifier.weight(1f))
                         Text(
-                            starText(viewModel.stars(exercise.id)),
+                            if (unlocked) starText(viewModel.stars(exercise.id))
+                            else "Locked: earn ★ above",
                             color = MaterialTheme.colorScheme.primary
                         )
                     }

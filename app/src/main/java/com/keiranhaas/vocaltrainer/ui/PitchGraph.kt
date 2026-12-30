@@ -26,6 +26,9 @@ fun PitchGraph(
     points: List<PitchPoint>,
     time: Float,
     tolerance: Int,
+    low: Int,
+    high: Int,
+    showTargets: Boolean,
     modifier: Modifier = Modifier
 ) {
     val measurer = rememberTextMeasurer()
@@ -35,8 +38,6 @@ fun PitchGraph(
 
     Canvas(modifier.clipToBounds()) {
         if (targets.isEmpty()) return@Canvas
-        val low = targets.minOf { it.midi } - 4
-        val high = targets.maxOf { it.midi } + 4
         val semitone = size.height / (high - low)
         val cursor = size.width * 0.35f
         val perSecond = size.width / 6f
@@ -50,7 +51,7 @@ fun PitchGraph(
         }
 
         val half = maxOf(semitone * tolerance / 100f, 3.dp.toPx())
-        for (target in targets) {
+        for (target in if (showTargets) targets else emptyList()) {
             drawRoundRect(
                 color = colors.primary.copy(alpha = 0.35f),
                 topLeft = Offset(x(target.start), y(target.midi.toFloat()) - half),
@@ -67,7 +68,8 @@ fun PitchGraph(
             val lastMidi = previous?.midi
             if (midi != null && lastMidi != null && abs(midi - lastMidi) < 3) {
                 val target = targets.firstOrNull { point.time in it.start..it.end }
-                val onPitch = target != null && abs(midi - target.midi) * 100 <= tolerance
+                val onPitch = showTargets && target != null &&
+                        abs(midi - target.midi) * 100 <= tolerance
                 drawLine(
                     color = if (onPitch) good else colors.tertiary,
                     start = Offset(x(previous!!.time), y(lastMidi)),

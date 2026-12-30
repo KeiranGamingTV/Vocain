@@ -20,6 +20,7 @@ import com.keiranhaas.vocaltrainer.music.Result
 import com.keiranhaas.vocaltrainer.music.noteName
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.keiranhaas.vocaltrainer.music.intervalName
 
 @Composable
 fun PracticeScreen(viewModel: TrainerViewModel, modifier: Modifier = Modifier) {
@@ -51,8 +52,11 @@ fun PracticeScreen(viewModel: TrainerViewModel, modifier: Modifier = Modifier) {
             )
         }
 
+        val exercise = state.exercise ?: return@Column
         val status = when (state.phase) {
-            Phase.IDLE -> "Headphones let the guide play while you sing"
+            Phase.IDLE ->
+                if (exercise.isEar) "Listen, then sing it back"
+                else "Headphones let the guide play while you sing"
             Phase.LISTEN -> "Listen first"
             Phase.SING -> if (state.time < 0) "Get ready" else currentNote(viewModel)
             Phase.DONE -> "Finished"
@@ -64,8 +68,18 @@ fun PracticeScreen(viewModel: TrainerViewModel, modifier: Modifier = Modifier) {
             points = state.points,
             time = state.time,
             tolerance = state.runTolerance,
+            low = state.root + exercise.low - 4,
+            high = state.root + exercise.high + 4,
+            showTargets = !exercise.isEar || state.phase == Phase.DONE,
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
+
+        if (exercise.isEar && state.phase == Phase.DONE) {
+            val notes = state.targets.map { it.midi }
+            val interval =
+                if (notes.size == 2) " (${intervalName(abs(notes[1] - notes[0]))})" else ""
+            Text("It was ${notes.joinToString(" → ") { noteName(it) }}$interval")
+        }
 
         state.result?.let { ResultCard(it, state.tolerance) }
 
@@ -81,7 +95,14 @@ fun PracticeScreen(viewModel: TrainerViewModel, modifier: Modifier = Modifier) {
                 }
             }
         ) {
-            Text(if (running) "Stop" else if (state.result != null) "Try again" else "Start")
+            Text(
+                when {
+                    running -> "Stop"
+                    state.result == null -> "Start"
+                    state.exercise?.isEar == true -> "Next question"
+                    else -> "Try again"
+                }
+            )
         }
     }
 }

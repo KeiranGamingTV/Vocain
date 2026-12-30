@@ -10,7 +10,8 @@ data class Result(
     val stars: Int,
     val biasCents: Int,
     val weakest: String?,
-    val sang: Boolean
+    val sang: Boolean,
+    val notes: List<Pair<Int, Float>>
 )
 
 fun scoreRun(targets: List<Target>, points: List<PitchPoint>, tolerance: Int): Result {
@@ -46,5 +47,6 @@ fun scoreRun(targets: List<Target>, points: List<PitchPoint>, tolerance: Int): R
         ?.takeIf { it.second < 0.75f }
         ?.let { noteName(it.first.midi) }
     val bias = if (offsetCount == 0) 0 else (offsetSum / offsetCount).roundToInt()
-    return Result(score, stars, bias, weakest, points.any { it.midi != null })
+    val notes = noteScores.map { it.first.midi to it.second }
+    return Result(score, stars, bias, weakest, points.any { it.midi != null }, notes)
 }
