@@ -14,9 +14,11 @@ import com.keiranhaas.vocaltrainer.ui.PracticeScreen
 import com.keiranhaas.vocaltrainer.ui.theme.VocainTheme
 import com.keiranhaas.vocaltrainer.ui.ProgressScreen
 import com.keiranhaas.vocaltrainer.ui.RangeScreen
+import com.keiranhaas.vocaltrainer.ui.EditorScreen
 
 class MainActivity : ComponentActivity() {
     private val viewModel: TrainerViewModel by viewModels()
+    private val editor: EditorViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,10 +28,11 @@ class MainActivity : ComponentActivity() {
                 Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
                     val modifier = Modifier.padding(padding)
                     when (viewModel.state.screen) {
-                        Screen.HOME -> HomeScreen(viewModel, modifier)
+                        Screen.HOME -> HomeScreen(viewModel, editor, modifier)
                         Screen.PRACTICE -> PracticeScreen(viewModel, modifier)
                         Screen.RANGE -> RangeScreen(viewModel, modifier)
                         Screen.PROGRESS -> ProgressScreen(viewModel, modifier)
+                        Screen.EDITOR -> EditorScreen(viewModel, editor, modifier)
                     }
                 }
             }
@@ -38,6 +41,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) viewModel.stop()
+        if (!isChangingConfigurations) {
+            viewModel.stop()
+            editor.stop()
+        }
     }
 }

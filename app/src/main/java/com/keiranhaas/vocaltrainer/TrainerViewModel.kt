@@ -23,7 +23,7 @@ import kotlin.math.roundToInt
 
 enum class Phase { IDLE, LISTEN, SING, DONE }
 
-enum class Screen { HOME, PRACTICE, RANGE, PROGRESS }
+enum class Screen { HOME, PRACTICE, RANGE, PROGRESS, EDITOR }
 
 enum class RangeStep { LOW, HIGH, DONE }
 
@@ -80,6 +80,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
     fun stars(id: String) = prefs.getInt("stars_$id", 0)
 
     fun unlocked(exercise: Exercise): Boolean {
+        if (exercise.category == MY_MELODIES) return true
         val group = exercises.filter { it.category == exercise.category }
         val index = group.indexOf(exercise)
         return index == 0 || stars(group[index - 1].id) > 0 || stars(exercise.id) > 0
@@ -99,7 +100,7 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
         val root = if (state.useRange && state.rangeLow >= 0) {
             (state.rangeLow + state.rangeHigh - exercise.low - exercise.high).floorDiv(2)
         } else {
-            state.voice.root
+            state.voice.root - maxOf(0, (exercise.high - 12) / 2)
         }
         state = state.copy(
             screen = Screen.PRACTICE,
@@ -122,6 +123,11 @@ class TrainerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openProgress() {
         state = state.copy(screen = Screen.PROGRESS, history = history.load())
+    }
+
+    fun openEditor() {
+        stop()
+        state = state.copy(screen = Screen.EDITOR)
     }
 
     fun close() {

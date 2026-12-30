@@ -26,6 +26,7 @@ enum class VoiceType(val label: String, val root: Int) {
     SOPRANO("Soprano", 62)
 }
 
+const val REST_OFFSET = Int.MIN_VALUE
 data class Target(val midi: Int, val start: Float, val end: Float)
 
 data class Exercise(
@@ -37,17 +38,18 @@ data class Exercise(
     val ear: Int = 0
 ) {
     val isEar get() = ear > 0
-    val low get() = if (isEar) 0 else notes.minOf { it.first }
-    val high get() = if (isEar) 12 else notes.maxOf { it.first }
+    val low get() = if (isEar) 0 else notes.filter { it.first != REST_OFFSET }.minOf { it.first }
+    val high get() = if (isEar) 12 else notes.filter { it.first != REST_OFFSET }.maxOf { it.first }
 
     fun targets(root: Int): List<Target> {
         var time = 0f
         val source = if (isEar) randomNotes(ear) else notes
-        return source.map { (offset, beats) ->
+        return source.mapNotNull { (offset, beats) ->
             val length = beats * 60f / bpm
-            val target = Target(root + offset, time, time + length - 0.05f)
+            val start = time
             time += length
-            target
+            if (offset == REST_OFFSET) null
+            else Target(root + offset, start, time - minOf(0.05f, length * 0.1f))
         }
     }
 }
